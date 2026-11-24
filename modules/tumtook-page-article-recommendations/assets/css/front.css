@@ -573,10 +573,10 @@
   }
 
   .ttar-track {
-    padding-left: 24px;
-    padding-right: 24px;
-    scroll-padding-left: 24px;
-    scroll-padding-right: 24px;
+    padding-left: 0;
+    padding-right: 0;
+    scroll-padding-left: 0;
+    scroll-padding-right: 0;
   }
 
   .ttar-controls {
