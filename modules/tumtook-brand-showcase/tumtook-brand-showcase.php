@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tumtook brand showCase
  * Description: Display up to eight brand pages with showcase images in a random order in a showcase slider.
- * Version: 1.0.33
+ * Version: 1.0.34
  * Author: Tumtook
  * Text Domain: tumtook-brand-showcase
  */
@@ -16,7 +16,7 @@ final class Tumtook_Brand_Showcase_Plugin
 	const META_KEY = '_tumtook_brand_showcase_data';
 	const BRAND_IMAGE_KEY = '_tumtook_brand_showcase_image_id';
 	const SHORTCODE = 'tumtook_brand_showcase';
-	const VERSION = '1.0.33';
+	const VERSION = '1.0.34';
 	const FONT_HANDLE = 'tumtook-kanit-font';
 	const SLIDE_COUNT = 6;
 	const MAX_BRAND_SLIDES = 8;
@@ -28,6 +28,8 @@ final class Tumtook_Brand_Showcase_Plugin
 		add_action('add_meta_boxes', array($this, 'register_meta_boxes'), 10, 2);
 		add_action('save_post_page', array($this, 'save_page_meta'));
 		add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_assets'));
+		add_action('wp_ajax_tumtook_brand_showcase_random', array($this, 'send_random_slides'));
+		add_action('wp_ajax_nopriv_tumtook_brand_showcase_random', array($this, 'send_random_slides'));
 		add_filter('template_include', array($this, 'brand_index_template'));
 		add_shortcode(self::SHORTCODE, array($this, 'render_shortcode'));
 		add_shortcode('tumtook_brand_showCase', array($this, 'render_shortcode'));
@@ -662,6 +664,7 @@ final class Tumtook_Brand_Showcase_Plugin
 				'view_all_label' => '',
 				'view_all_url' => '',
 				'layout' => 'classic',
+				'random' => false,
 			)
 		);
 
@@ -673,7 +676,8 @@ final class Tumtook_Brand_Showcase_Plugin
 
 		ob_start();
 		?>
-		<section class="ttbs-showcase<?php echo $is_cards ? ' ttbs-showcase--cards' : ''; ?>" id="<?php echo esc_attr($instance_id); ?>" data-autoplay-delay="4500">
+		<section class="ttbs-showcase<?php echo $is_cards ? ' ttbs-showcase--cards' : ''; ?>" id="<?php echo esc_attr($instance_id); ?>" data-autoplay-delay="4500"
+			<?php if ($args['random']): ?>data-ttbs-random-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>"<?php endif; ?>>
 			<?php if (!empty($args['title']) || !empty($args['view_all_url'])): ?>
 				<div class="ttbs-showcase__header">
 					<?php if (!empty($args['title'])): ?>
@@ -688,29 +692,7 @@ final class Tumtook_Brand_Showcase_Plugin
 				</div>
 			<?php endif; ?>
 			<div class="ttbs-showcase__viewport" data-slider-track>
-				<?php foreach ($slides as $index => $slide): ?>
-						<article class="ttbs-showcase__slide<?php echo 0 === $index ? ' is-active' : ''; ?>" data-slide>
-							<?php if ($is_cards): ?>
-								<?php $this->render_brand_card($slide); ?>
-							<?php else: ?>
-							<div class="ttbs-showcase__card">
-								<?php if (!empty($slide['link_url'])): ?>
-										<a class="ttbs-showcase__card-link" href="<?php echo esc_url($slide['link_url']); ?>" draggable="false"
-											aria-label="<?php esc_attr_e('Open brand link', 'tumtook-brand-showcase'); ?>">
-											<img class="ttbs-showcase__image" src="<?php echo esc_url($slide['image_url']); ?>"
-												alt="<?php echo esc_attr($slide['alt']); ?>" loading="lazy" decoding="async" draggable="false" />
-										</a>
-									<button class="ttbs-showcase__card-link-icon" type="button"
-										data-card-link="<?php echo esc_url($slide['link_url']); ?>"
-										aria-label="<?php esc_attr_e('Open brand link', 'tumtook-brand-showcase'); ?>"></button>
-									<?php else: ?>
-										<img class="ttbs-showcase__image" src="<?php echo esc_url($slide['image_url']); ?>"
-											alt="<?php echo esc_attr($slide['alt']); ?>" loading="lazy" decoding="async" draggable="false" />
-								<?php endif; ?>
-							</div>
-							<?php endif; ?>
-						</article>
-				<?php endforeach; ?>
+				<?php $this->render_slides($slides, $is_cards); ?>
 			</div>
 
 			<div class="ttbs-showcase__nav"
@@ -735,6 +717,44 @@ final class Tumtook_Brand_Showcase_Plugin
 		<?php
 
 		return ob_get_clean();
+	}
+
+	public function send_random_slides()
+	{
+		nocache_headers();
+		$is_cards = isset($_POST['layout']) && 'cards' === $_POST['layout'];
+		ob_start();
+		$this->render_slides($this->get_random_brand_slides(), $is_cards);
+		wp_send_json_success(ob_get_clean());
+	}
+
+	private function render_slides($slides, $is_cards)
+	{
+		?>
+	<?php foreach ($slides as $index => $slide): ?>
+			<article class="ttbs-showcase__slide<?php echo 0 === $index ? ' is-active' : ''; ?>" data-slide>
+				<?php if ($is_cards): ?>
+					<?php $this->render_brand_card($slide); ?>
+				<?php else: ?>
+				<div class="ttbs-showcase__card">
+					<?php if (!empty($slide['link_url'])): ?>
+							<a class="ttbs-showcase__card-link" href="<?php echo esc_url($slide['link_url']); ?>" draggable="false"
+								aria-label="<?php esc_attr_e('Open brand link', 'tumtook-brand-showcase'); ?>">
+								<img class="ttbs-showcase__image" src="<?php echo esc_url($slide['image_url']); ?>"
+									alt="<?php echo esc_attr($slide['alt']); ?>" loading="lazy" decoding="async" draggable="false" />
+							</a>
+						<button class="ttbs-showcase__card-link-icon" type="button"
+							data-card-link="<?php echo esc_url($slide['link_url']); ?>"
+							aria-label="<?php esc_attr_e('Open brand link', 'tumtook-brand-showcase'); ?>"></button>
+						<?php else: ?>
+							<img class="ttbs-showcase__image" src="<?php echo esc_url($slide['image_url']); ?>"
+								alt="<?php echo esc_attr($slide['alt']); ?>" loading="lazy" decoding="async" draggable="false" />
+					<?php endif; ?>
+				</div>
+				<?php endif; ?>
+			</article>
+	<?php endforeach; ?>
+		<?php
 	}
 
 	private function render_brand_card($slide)
@@ -811,6 +831,7 @@ final class Tumtook_Brand_Showcase_Plugin
 			$slides,
 			array(
 				'layout' => 'cards' === $atts['layout'] ? 'cards' : 'classic',
+				'random' => 'page' !== $atts['source'],
 				'title' => '' !== $atts['title'] ? $atts['title'] : $page_data['title'],
 				'subtitle' => '' !== $atts['subtitle'] ? $atts['subtitle'] : $page_data['subtitle'],
 				'view_all_label' => '' !== $atts['view_all_label'] ? $atts['view_all_label'] : $page_data['view_all_label'],

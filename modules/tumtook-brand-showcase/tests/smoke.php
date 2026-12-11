@@ -13,6 +13,9 @@ $GLOBALS['queried_id'] = 10;
 $GLOBALS['singular'] = true;
 $GLOBALS['can_edit'] = true;
 $GLOBALS['checks'] = array();
+function admin_url($path) { return '/wp-admin/' . $path; }
+function nocache_headers() { $GLOBALS['no_cache_sent'] = true; }
+function wp_send_json_success($data) { $GLOBALS['json_data'] = $data; }
 function plugins_url($path, $file) { return '/' . $path; }
 function trailingslashit($value) { return rtrim($value, '/') . '/'; }
 function get_post_meta($id, $key, $single) { return $GLOBALS['meta'][$id][$key] ?? ''; }
@@ -175,6 +178,14 @@ foreach (array(43 => 200, 44 => 202) as $brand_id => $image_id) {
 	$matching_cards = $xpath->query('//article[.//a[@href="' . $url . '"]/img[@src="' . $src . '"] and .//button[@data-card-link="' . $url . '"]]');
 	check($matching_cards->length === 1, 'Brand ' . $brand_id . ' uses its own image and permalink for both the image link and arrow');
 }
+check(strpos(do_shortcode('[tumtook_brand_showCase]'), 'data-ttbs-random-url="/wp-admin/admin-ajax.php"') !== false,
+	'The random shortcode requests new slides after page load');
+check(strpos(do_shortcode('[tumtook_brand_showcase source="page" page_id="20"]'), 'data-ttbs-random-url') === false,
+	'An explicitly selected page keeps its configured slides');
+$_POST = array('layout' => 'cards');
+do_action('wp_ajax_nopriv_tumtook_brand_showcase_random');
+check(!empty($GLOBALS['no_cache_sent']) && substr_count($GLOBALS['json_data'], 'data-slide>') === 2
+	&& strpos($GLOBALS['json_data'], 'ttbs-brand-card') !== false, 'The public request serves fresh slides in the requested layout');
 $GLOBALS['brand_ids'] = array();
 
 $GLOBALS['wp_query'] = (object) array('is_404' => true);

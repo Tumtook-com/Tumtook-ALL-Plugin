@@ -703,5 +703,42 @@
     setCurrentIndex(0);
   };
 
-  document.querySelectorAll(selectors.root).forEach(setupSlider);
+  const randomRequests = new Map();
+
+  async function loadRandomSlides(url, layout) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        cache: "no-store",
+        signal: controller.signal,
+        body: new URLSearchParams({ action: "tumtook_brand_showcase_random", layout }),
+      });
+      if (!response.ok) return "";
+      const result = await response.json();
+      return result.success && typeof result.data === "string" ? result.data : "";
+    } catch {
+      return "";
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function initializeSlider(root) {
+    const url = root.dataset.ttbsRandomUrl;
+    const track = root.querySelector(selectors.track);
+    if (url && track) {
+      const layout = root.classList.contains("ttbs-showcase--cards") ? "cards" : "classic";
+      const key = url + "|" + layout;
+      if (!randomRequests.has(key)) {
+        randomRequests.set(key, loadRandomSlides(url, layout));
+      }
+      const slides = await randomRequests.get(key);
+      if (slides.trim()) track.innerHTML = slides;
+    }
+    setupSlider(root);
+  }
+
+  document.querySelectorAll(selectors.root).forEach(initializeSlider);
 })();
