@@ -35,6 +35,8 @@ function wp_nonce_field($action, $name) { echo '<input type="hidden" name="' . e
 function wp_verify_nonce($nonce, $action) { return 'valid' === $nonce; }
 function current_user_can(...$args) { return $GLOBALS['can_edit']; }
 function absint($value) { return abs((int) $value); }
+function is_404() { return $GLOBALS['wp_query']->is_404; }
+function status_header($status) { $GLOBALS['http_status'] = $status; }
 function get_queried_object_id() { return $GLOBALS['queried_id']; }
 function is_singular($type) { return $GLOBALS['singular']; }
 function wp_parse_url($url, $component) { return parse_url($url, $component); }
@@ -159,7 +161,7 @@ for ($id = 42; $id <= 50; $id++) {
 $GLOBALS['meta'][42][$brand_key] = 201;
 $html = do_shortcode('[tumtook_brand_showcase page_id="20" layout="cards"]');
 preg_match_all('~href="https://example.com/brand/example-(\d+)/"~', $html, $brand_links);
-check(count($brand_links[1]) === 6 && count(array_unique($brand_links[1])) === 6, 'The showcase renders six distinct brands with page links');
+check(count($brand_links[1]) === 8 && count(array_unique($brand_links[1])) === 8, 'The showcase renders all eligible brands with unique page links');
 check(!in_array('42', $brand_links[1], true), 'An invalid attachment cannot appear in the showcase');
 $GLOBALS['brand_ids'] = array(42, 43);
 check(substr_count(do_shortcode('[tumtook_brand_showcase page_id="20"]'), 'data-slide>') === 1, 'The showcase renders one card when only one valid brand exists');
@@ -174,6 +176,14 @@ foreach (array(43 => 200, 44 => 202) as $brand_id => $image_id) {
 	check($matching_cards->length === 1, 'Brand ' . $brand_id . ' uses its own image and permalink for both the image link and arrow');
 }
 $GLOBALS['brand_ids'] = array();
+
+$GLOBALS['wp_query'] = (object) array('is_404' => true);
+$_SERVER['REQUEST_URI'] = '/brand/missing/';
+check(apply_filters('template_include', '404.php') === '404.php' && is_404(), 'A missing individual brand keeps its original 404');
+$_SERVER['REQUEST_URI'] = '/brand/?test=1';
+check(basename(apply_filters('template_include', '404.php')) === 'brand-index.php'
+	&& $GLOBALS['http_status'] === 200 && !is_404(), 'The missing brand index uses the showcase directory template');
+check(apply_filters('template_include', 'page.php') === 'page.php', 'An existing brand index keeps its template');
 
 if (in_array('--preview', $argv, true)) {
 	// A fixture for browser checks; no database or site content is changed.

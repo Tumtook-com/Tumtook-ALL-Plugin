@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Tumtook brand showCase
- * Description: Display a random selection of up to six brand pages in a showcase slider.
- * Version: 1.0.31
+ * Description: Display all brand pages with showcase images in a random order in a showcase slider.
+ * Version: 1.0.32
  * Author: Tumtook
  * Text Domain: tumtook-brand-showcase
  */
@@ -16,7 +16,7 @@ final class Tumtook_Brand_Showcase_Plugin
 	const META_KEY = '_tumtook_brand_showcase_data';
 	const BRAND_IMAGE_KEY = '_tumtook_brand_showcase_image_id';
 	const SHORTCODE = 'tumtook_brand_showcase';
-	const VERSION = '1.0.31';
+	const VERSION = '1.0.32';
 	const FONT_HANDLE = 'tumtook-kanit-font';
 	const SLIDE_COUNT = 6;
 
@@ -27,6 +27,7 @@ final class Tumtook_Brand_Showcase_Plugin
 		add_action('add_meta_boxes', array($this, 'register_meta_boxes'), 10, 2);
 		add_action('save_post_page', array($this, 'save_page_meta'));
 		add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_assets'));
+		add_filter('template_include', array($this, 'brand_index_template'));
 		add_shortcode(self::SHORTCODE, array($this, 'render_shortcode'));
 		add_shortcode('tumtook_brand_showCase', array($this, 'render_shortcode'));
 	}
@@ -55,6 +56,28 @@ final class Tumtook_Brand_Showcase_Plugin
 			'normal',
 			'default'
 		);
+	}
+
+	public function brand_index_template($template)
+	{
+		if (!is_404()) {
+			return $template;
+		}
+
+		$request_path = wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+		$index_path = wp_parse_url(home_url('/brand/'), PHP_URL_PATH);
+		if (!is_string($request_path) || rtrim($request_path, '/') !== rtrim($index_path, '/')) {
+			return $template;
+		}
+
+		// Supply a directory when WordPress has no authored page at /brand/.
+		$GLOBALS['wp_query']->is_404 = false;
+		status_header(200);
+		add_filter('pre_get_document_title', static function () {
+			return __('รวมผลงานแบรนด์', 'tumtook-brand-showcase') . ' | ' . get_bloginfo('name');
+		});
+
+		return __DIR__ . '/brand-index.php';
 	}
 
 	private function is_brand_page($post_id)
@@ -130,10 +153,6 @@ final class Tumtook_Brand_Showcase_Plugin
 				'brand_name' => get_the_title($id),
 				'description' => '',
 			);
-
-			if (count($slides) >= self::SLIDE_COUNT) {
-				break;
-			}
 		}
 
 		return $slides;
