@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Tumtook brand showCase
- * Description: Add up to 6 page-level brand showcase images and display them in a looping slider.
- * Version: 1.0.30
+ * Description: Display a random selection of up to six brand pages in a showcase slider.
+ * Version: 1.0.31
  * Author: Tumtook
  * Text Domain: tumtook-brand-showcase
  */
@@ -14,8 +14,9 @@ if (!defined('ABSPATH')) {
 final class Tumtook_Brand_Showcase_Plugin
 {
 	const META_KEY = '_tumtook_brand_showcase_data';
+	const BRAND_IMAGE_KEY = '_tumtook_brand_showcase_image_id';
 	const SHORTCODE = 'tumtook_brand_showcase';
-	const VERSION = '1.0.30';
+	const VERSION = '1.0.31';
 	const FONT_HANDLE = 'tumtook-kanit-font';
 	const SLIDE_COUNT = 6;
 
@@ -23,15 +24,29 @@ final class Tumtook_Brand_Showcase_Plugin
 
 	public function __construct()
 	{
-		add_action('add_meta_boxes', array($this, 'register_meta_boxes'));
+		add_action('add_meta_boxes', array($this, 'register_meta_boxes'), 10, 2);
 		add_action('save_post_page', array($this, 'save_page_meta'));
 		add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_assets'));
 		add_shortcode(self::SHORTCODE, array($this, 'render_shortcode'));
 		add_shortcode('tumtook_brand_showCase', array($this, 'render_shortcode'));
 	}
 
-	public function register_meta_boxes()
+	public function register_meta_boxes($post_type, $post)
 	{
+		if ('page' !== $post_type) {
+			return;
+		}
+
+		if ($this->is_brand_page($post->ID)) {
+			add_meta_box(
+				'tumtook-brand-showcase-image',
+				__('รูป Brand Showcase', 'tumtook-brand-showcase'),
+				array($this, 'render_brand_image_meta_box'),
+				'page'
+			);
+			return;
+		}
+
 		add_meta_box(
 			'tumtook-brand-showcase-page',
 			__('Tumtook Brand Showcase', 'tumtook-brand-showcase'),
@@ -40,6 +55,88 @@ final class Tumtook_Brand_Showcase_Plugin
 			'normal',
 			'default'
 		);
+	}
+
+	private function is_brand_page($post_id)
+	{
+		$path = wp_parse_url((string) get_permalink($post_id), PHP_URL_PATH);
+		$brand_root = trailingslashit(wp_parse_url(home_url('/brand/'), PHP_URL_PATH));
+
+		return is_string($path) && strpos($path, $brand_root) === 0 && rtrim($path, '/') !== rtrim($brand_root, '/');
+	}
+
+	public function render_brand_image_meta_box($post)
+	{
+		$image_id = absint(get_post_meta($post->ID, self::BRAND_IMAGE_KEY, true));
+		$image_url = wp_get_attachment_image_url($image_id, 'medium');
+		wp_nonce_field('tumtook_brand_image_' . $post->ID, 'tumtook_brand_image_nonce');
+		?>
+		<div class="ttbs-admin-field">
+			<p><?php esc_html_e('เลือกรูปแนวตั้ง 4:5 สำหรับการ์ดบนหน้า Brand Showcase ระบบจะใช้ชื่อและลิงก์ของหน้านี้', 'tumtook-brand-showcase'); ?></p>
+			<input type="hidden" class="ttbs-media-id" name="tumtook_brand_image_id" value="<?php echo esc_attr($image_id); ?>">
+			<button type="button" class="button ttbs-upload"><?php esc_html_e('เลือกรูปหรืออัปโหลด', 'tumtook-brand-showcase'); ?></button>
+			<button type="button" class="button ttbs-clear"><?php esc_html_e('เอารูปออก', 'tumtook-brand-showcase'); ?></button>
+			<p><img class="ttbs-image-preview" style="max-width:180px;height:auto;<?php echo $image_url ? '' : 'display:none'; ?>" src="<?php echo esc_url((string) $image_url); ?>" alt=""></p>
+		</div>
+		<?php
+	}
+
+	private function save_brand_image($post_id)
+	{
+		$nonce = $_POST['tumtook_brand_image_nonce'] ?? '';
+		$value = $_POST['tumtook_brand_image_id'] ?? null;
+		if (!is_string($nonce) || !is_string($value)
+			|| !wp_verify_nonce(wp_unslash($nonce), 'tumtook_brand_image_' . $post_id)
+			|| !$this->is_brand_page($post_id)) {
+			return;
+		}
+
+		if ('' === $value) {
+			delete_post_meta($post_id, self::BRAND_IMAGE_KEY);
+		} elseif (ctype_digit($value) && wp_attachment_is_image((int) $value)) {
+			update_post_meta($post_id, self::BRAND_IMAGE_KEY, (int) $value);
+		}
+	}
+
+	private function get_random_brand_slides()
+	{
+		$ids = get_posts(array(
+			'post_type' => 'page',
+			'post_status' => 'publish',
+			'has_password' => false,
+			'meta_key' => self::BRAND_IMAGE_KEY,
+			'posts_per_page' => -1,
+			'fields' => 'ids',
+			'orderby' => 'none',
+		));
+		shuffle($ids);
+		$slides = array();
+
+		foreach ($ids as $id) {
+			if (!$this->is_brand_page($id)) {
+				continue;
+			}
+
+			$image_id = absint(get_post_meta($id, self::BRAND_IMAGE_KEY, true));
+			$image_url = wp_get_attachment_image_url($image_id, 'large');
+			if (!$image_url) {
+				continue;
+			}
+
+			$slides[] = array(
+				'image_url' => $image_url,
+				'alt' => get_post_meta($image_id, '_wp_attachment_image_alt', true),
+				'link_url' => get_permalink($id),
+				'brand_name' => get_the_title($id),
+				'description' => '',
+			);
+
+			if (count($slides) >= self::SLIDE_COUNT) {
+				break;
+			}
+		}
+
+		return $slides;
 	}
 
 	public function enqueue_admin_assets($hook)
@@ -386,9 +483,9 @@ final class Tumtook_Brand_Showcase_Plugin
 			</p>
 			<p class="ttbs-admin-intro">
 				<?php esc_html_e('ดีไซน์เดิม:', 'tumtook-brand-showcase'); ?>
-				<code><?php echo esc_html(sprintf('[tumtook_brand_showcase page_id="%d"]', $post->ID)); ?></code><br />
+				<code><?php echo esc_html(sprintf('[tumtook_brand_showcase source="page" page_id="%d"]', $post->ID)); ?></code><br />
 				<?php esc_html_e('ดีไซน์การ์ดรูปภาพ พร้อมชื่อแบรนด์และคำอธิบาย ใช้ในหน้านี้หรือคัดลอกไปหน้าอื่น:', 'tumtook-brand-showcase'); ?>
-				<code><?php echo esc_html(sprintf('[tumtook_brand_showcase page_id="%d" layout="cards"]', $post->ID)); ?></code>
+				<code><?php echo esc_html(sprintf('[tumtook_brand_showcase source="page" page_id="%d" layout="cards"]', $post->ID)); ?></code>
 			</p>
 
 			<section class="ttbs-admin-section">
@@ -458,15 +555,13 @@ final class Tumtook_Brand_Showcase_Plugin
 
 	public function save_page_meta($post_id)
 	{
+		if ((defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) || !current_user_can('edit_post', $post_id)) {
+			return;
+		}
+
+		$this->save_brand_image($post_id);
+
 		if (!isset($_POST['tumtook_brand_showcase_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['tumtook_brand_showcase_nonce'])), 'tumtook_brand_showcase_save')) {
-			return;
-		}
-
-		if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-			return;
-		}
-
-		if (!current_user_can('edit_post', $post_id)) {
 			return;
 		}
 
@@ -659,6 +754,7 @@ final class Tumtook_Brand_Showcase_Plugin
 		$atts = shortcode_atts(
 			array(
 				'page_id' => 0,
+				'source' => 'brands',
 				'layout' => 'classic',
 				'title' => '',
 				'subtitle' => '',
@@ -671,12 +767,15 @@ final class Tumtook_Brand_Showcase_Plugin
 
 		$page_id = $this->resolve_page_id($atts);
 
-		if (!$page_id) {
+		if (!$page_id && 'page' === $atts['source']) {
 			return '';
 		}
 
 		$page_data = $this->get_page_data($page_id);
-		$slides = $this->get_slides_for_page($page_id);
+		$slides = 'page' === $atts['source'] ? array() : $this->get_random_brand_slides();
+		if (empty($slides) && $page_id) {
+			$slides = $this->get_slides_for_page($page_id);
+		}
 
 		if (empty($slides)) {
 			return '';

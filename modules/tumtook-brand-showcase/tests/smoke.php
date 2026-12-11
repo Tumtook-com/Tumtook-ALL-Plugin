@@ -37,11 +37,22 @@ function current_user_can(...$args) { return $GLOBALS['can_edit']; }
 function absint($value) { return abs((int) $value); }
 function get_queried_object_id() { return $GLOBALS['queried_id']; }
 function is_singular($type) { return $GLOBALS['singular']; }
+function wp_parse_url($url, $component) { return parse_url($url, $component); }
+function home_url($path) { return 'https://example.com' . $path; }
+function get_permalink($id) { return home_url($GLOBALS['brand_paths'][$id] ?? '/other/'); }
+function get_the_title($id) { return 'Brand ' . $id; }
+function get_posts($args) {
+	check($args['post_status'] === 'publish' && $args['has_password'] === false, 'Only publicly accessible pages are queried');
+	return $GLOBALS['brand_ids'] ?? array();
+}
+function wp_attachment_is_image($id) { return $id === 200; }
+function wp_get_attachment_image_url($id, $size) { return $id === 200 ? '/images/brand.webp' : false; }
 function wp_get_upload_dir() { return array('baseurl' => '/images'); }
 function wp_get_attachment_url($id) { return ''; }
 function wp_generate_uuid4() { static $id = 0; return 'test-' . ++$id; }
 function wp_register_style(...$args) {}
 function wp_register_script(...$args) {}
+function add_meta_box($id, ...$args) { $GLOBALS['meta_boxes'][] = $id; }
 function wp_enqueue_style($handle) { $GLOBALS['assets']['styles'][] = $handle; }
 function wp_enqueue_script($handle) { $GLOBALS['assets']['scripts'][] = $handle; }
 function check($condition, $message) {
@@ -113,8 +124,47 @@ $GLOBALS['can_edit'] = false;
 $plugin->save_page_meta(20);
 check($GLOBALS['meta'][20][$key] === $saved, 'A user without edit permission cannot overwrite the new fields');
 ob_start(); $plugin->render_page_meta_box((object) array('ID' => 20)); $admin = ob_get_clean();
-check(strpos($admin, '[tumtook_brand_showcase page_id=&quot;20&quot; layout=&quot;cards&quot;]') !== false, 'The editor shows a copyable cards shortcode for its source page');
+check(strpos($admin, '[tumtook_brand_showcase source=&quot;page&quot; page_id=&quot;20&quot; layout=&quot;cards&quot;]') !== false, 'The editor shows a copyable cards shortcode for its source page');
 check(substr_count($admin, '][brand_name]') === 6 && substr_count($admin, '][description]') === 6, 'The editor includes brand and description inputs for every slide');
+
+$GLOBALS['can_edit'] = true;
+$brand_key = Tumtook_Brand_Showcase_Plugin::BRAND_IMAGE_KEY;
+$_POST = array('tumtook_brand_image_nonce' => 'valid', 'tumtook_brand_image_id' => '200');
+$GLOBALS['brand_paths'][40] = '/brand/';
+$GLOBALS['brand_paths'][41] = '/brands/example/';
+$GLOBALS['brand_paths'][42] = '/brand/example/';
+$GLOBALS['meta_boxes'] = array();
+do_action('add_meta_boxes', 'post', (object) array('ID' => 42));
+do_action('add_meta_boxes', 'page', (object) array('ID' => 40));
+do_action('add_meta_boxes', 'page', (object) array('ID' => 42));
+check($GLOBALS['meta_boxes'] === array('tumtook-brand-showcase-page', 'tumtook-brand-showcase-image'),
+	'The WordPress editor hook registers the image picker only for a brand page');
+foreach (array(40, 41, 42) as $id) {
+	$plugin->save_page_meta($id);
+}
+check(empty($GLOBALS['meta'][40][$brand_key]) && empty($GLOBALS['meta'][41][$brand_key])
+	&& $GLOBALS['meta'][42][$brand_key] === 200, 'Only a page under /brand/ can save a showcase image');
+$_POST['tumtook_brand_image_id'] = '201';
+$plugin->save_page_meta(42);
+check($GLOBALS['meta'][42][$brand_key] === 200, 'A non-image attachment cannot replace an existing image');
+$_POST['tumtook_brand_image_id'] = '';
+$plugin->save_page_meta(42);
+check(empty($GLOBALS['meta'][42][$brand_key]), 'Clearing the picker removes the showcase image reference');
+
+$GLOBALS['brand_ids'] = range(40, 50);
+for ($id = 42; $id <= 50; $id++) {
+	$GLOBALS['brand_paths'][$id] = '/brand/example-' . $id . '/';
+	$GLOBALS['meta'][$id][$brand_key] = 200;
+}
+$GLOBALS['meta'][42][$brand_key] = 201;
+$html = do_shortcode('[tumtook_brand_showcase page_id="20" layout="cards"]');
+preg_match_all('~href="https://example.com/brand/example-(\d+)/"~', $html, $brand_links);
+check(count($brand_links[1]) === 6 && count(array_unique($brand_links[1])) === 6, 'The showcase renders six distinct brands with page links');
+check(!in_array('42', $brand_links[1], true), 'An invalid attachment cannot appear in the showcase');
+$GLOBALS['brand_ids'] = array(42, 43);
+check(substr_count(do_shortcode('[tumtook_brand_showcase page_id="20"]'), 'data-slide>') === 1, 'The showcase renders one card when only one valid brand exists');
+check(strpos(do_shortcode('[tumtook_brand_showcase source="page" page_id="20" layout="cards"]'), '>นัวนิยม</h3>') !== false, 'The explicit page source retains the saved slides');
+$GLOBALS['brand_ids'] = array();
 
 if (in_array('--preview', $argv, true)) {
 	// A fixture for browser checks; no database or site content is changed.
