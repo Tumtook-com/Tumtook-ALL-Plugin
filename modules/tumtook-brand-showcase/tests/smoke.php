@@ -46,7 +46,7 @@ function get_posts($args) {
 	return $GLOBALS['brand_ids'] ?? array();
 }
 function wp_attachment_is_image($id) { return $id === 200; }
-function wp_get_attachment_image_url($id, $size) { return $id === 200 ? '/images/brand.webp' : false; }
+function wp_get_attachment_image_url($id, $size) { return in_array($id, array(200, 202), true) ? '/images/brand-' . $id . '.webp' : false; }
 function wp_get_upload_dir() { return array('baseurl' => '/images'); }
 function wp_get_attachment_url($id) { return ''; }
 function wp_generate_uuid4() { static $id = 0; return 'test-' . ++$id; }
@@ -164,6 +164,15 @@ check(!in_array('42', $brand_links[1], true), 'An invalid attachment cannot appe
 $GLOBALS['brand_ids'] = array(42, 43);
 check(substr_count(do_shortcode('[tumtook_brand_showcase page_id="20"]'), 'data-slide>') === 1, 'The showcase renders one card when only one valid brand exists');
 check(strpos(do_shortcode('[tumtook_brand_showcase source="page" page_id="20" layout="cards"]'), '>นัวนิยม</h3>') !== false, 'The explicit page source retains the saved slides');
+$GLOBALS['brand_ids'] = array(43, 44);
+$GLOBALS['meta'][44][$brand_key] = 202;
+$xpath = parse_html(do_shortcode('[tumtook_brand_showcase source="brands" page_id="20"]'));
+foreach (array(43 => 200, 44 => 202) as $brand_id => $image_id) {
+	$url = 'https://example.com/brand/example-' . $brand_id . '/';
+	$src = '/images/brand-' . $image_id . '.webp';
+	$matching_cards = $xpath->query('//article[.//a[@href="' . $url . '"]/img[@src="' . $src . '"] and .//button[@data-card-link="' . $url . '"]]');
+	check($matching_cards->length === 1, 'Brand ' . $brand_id . ' uses its own image and permalink for both the image link and arrow');
+}
 $GLOBALS['brand_ids'] = array();
 
 if (in_array('--preview', $argv, true)) {
