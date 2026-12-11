@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Tumtook brand showCase
- * Description: Display all brand pages with showcase images in a random order in a showcase slider.
- * Version: 1.0.32
+ * Description: Display up to eight brand pages with showcase images in a random order in a showcase slider.
+ * Version: 1.0.33
  * Author: Tumtook
  * Text Domain: tumtook-brand-showcase
  */
@@ -16,9 +16,10 @@ final class Tumtook_Brand_Showcase_Plugin
 	const META_KEY = '_tumtook_brand_showcase_data';
 	const BRAND_IMAGE_KEY = '_tumtook_brand_showcase_image_id';
 	const SHORTCODE = 'tumtook_brand_showcase';
-	const VERSION = '1.0.32';
+	const VERSION = '1.0.33';
 	const FONT_HANDLE = 'tumtook-kanit-font';
 	const SLIDE_COUNT = 6;
+	const MAX_BRAND_SLIDES = 8;
 
 	private $rendered_page_ids = array();
 
@@ -153,6 +154,9 @@ final class Tumtook_Brand_Showcase_Plugin
 				'brand_name' => get_the_title($id),
 				'description' => '',
 			);
+			if (count($slides) >= self::MAX_BRAND_SLIDES) {
+				break;
+			}
 		}
 
 		return $slides;

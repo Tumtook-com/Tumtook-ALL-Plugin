@@ -153,15 +153,15 @@ $_POST['tumtook_brand_image_id'] = '';
 $plugin->save_page_meta(42);
 check(empty($GLOBALS['meta'][42][$brand_key]), 'Clearing the picker removes the showcase image reference');
 
-$GLOBALS['brand_ids'] = range(40, 50);
-for ($id = 42; $id <= 50; $id++) {
+$GLOBALS['brand_ids'] = range(40, 54);
+for ($id = 42; $id <= 54; $id++) {
 	$GLOBALS['brand_paths'][$id] = '/brand/example-' . $id . '/';
 	$GLOBALS['meta'][$id][$brand_key] = 200;
 }
 $GLOBALS['meta'][42][$brand_key] = 201;
 $html = do_shortcode('[tumtook_brand_showcase page_id="20" layout="cards"]');
 preg_match_all('~href="https://example.com/brand/example-(\d+)/"~', $html, $brand_links);
-check(count($brand_links[1]) === 8 && count(array_unique($brand_links[1])) === 8, 'The showcase renders all eligible brands with unique page links');
+check(count($brand_links[1]) === 8 && count(array_unique($brand_links[1])) === 8, 'The showcase shows at most eight distinct eligible brands with page links');
 check(!in_array('42', $brand_links[1], true), 'An invalid attachment cannot appear in the showcase');
 $GLOBALS['brand_ids'] = array(42, 43);
 check(substr_count(do_shortcode('[tumtook_brand_showcase page_id="20"]'), 'data-slide>') === 1, 'The showcase renders one card when only one valid brand exists');
