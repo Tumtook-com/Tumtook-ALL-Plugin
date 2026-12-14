@@ -90,16 +90,12 @@ check(in_array('tumtook-brand-showcase', $GLOBALS['assets']['styles'], true)
 check(strpos(do_shortcode('[tumtook_brand_showcase layout="unknown"]'), 'ttbs-showcase--cards') === false, 'An unsupported layout falls back to the classic design');
 check(strpos(do_shortcode('[tumtook_brand_showCase layout="cards"]'), 'ttbs-showcase--cards') !== false, 'The legacy shortcode alias supports cards');
 
-$_POST = array('tumtook_brand_showcase_nonce' => 'valid', 'tumtook_brand_showcase_data' => array('title' => '', 'slides' => array(
+$saved = $GLOBALS['meta'][20][$key] = array('title' => '', 'slides' => array(
 	array('image_url' => '/images/sample.webp', 'alt' => 'ถ้วยกระดาษ', 'link_url' => '#karaked', 'brand_name' => '<b>Karaked</b>', 'description' => "ถ้วยกระดาษพิมพ์ลายใส่อาหาร\n<b>สั่งผลิตได้</b>"),
 	array('image_url' => '/images/sample.webp', 'alt' => '', 'link_url' => '#nuaniyom', 'brand_name' => 'นัวนิยม', 'description' => 'เดลิเวอรี่เซ็ต ถ้วยกระดาษ กระดาษรองอาหาร และถุงกระดาษ'),
 	array('image_url' => '/images/sample.webp', 'alt' => '', 'link_url' => '', 'brand_name' => 'Chuga Rest', 'description' => 'ถ้วยกระดาษใส่ซุปไม่มีลิงก์'),
 	array('image_url' => '/images/sample.webp', 'alt' => '', 'link_url' => 'javascript:alert(1)', 'brand_name' => 'โกโก้สยาม', 'description' => ''),
-)));
-$plugin->save_page_meta(20);
-$saved = $GLOBALS['meta'][20][$key];
-check($saved['slides'][0]['brand_name'] === 'Karaked' && $saved['slides'][0]['description'] === "ถ้วยกระดาษพิมพ์ลายใส่อาหาร\nสั่งผลิตได้", 'Save sanitizes the brand name and preserves description line breaks');
-check(count($saved['slides']) === 6 && $saved['slides'][3]['link_url'] === '', 'Save preserves six slide slots and removes unsafe URLs');
+));
 $html = do_shortcode('[tumtook_brand_showcase page_id="20" layout="cards"]');
 $xpath = parse_html($html);
 check($xpath->query('//article/a[@class="ttbs-brand-card"]')->length === 2, 'Each linked card uses one anchor wrapping its content');
@@ -120,19 +116,10 @@ $html = do_shortcode('[tumtook_brand_showcase page_id="20"] [tumtook_brand_showc
 preg_match_all('/id="(ttbs-showcase-[^"]+)"/', $html, $ids);
 check(count(array_unique($ids[1])) === 2, 'The same source can render both designs with separate slider IDs');
 
-$_POST['tumtook_brand_showcase_nonce'] = 'invalid';
-$_POST['tumtook_brand_showcase_data']['slides'][0]['brand_name'] = 'Changed';
+$_POST = array('tumtook_brand_showcase_nonce' => 'valid', 'tumtook_brand_showcase_data' => array('title' => 'Changed'));
 $plugin->save_page_meta(20);
-check($GLOBALS['meta'][20][$key] === $saved, 'An invalid nonce cannot overwrite the new fields');
-$_POST['tumtook_brand_showcase_nonce'] = 'valid';
-$GLOBALS['can_edit'] = false;
-$plugin->save_page_meta(20);
-check($GLOBALS['meta'][20][$key] === $saved, 'A user without edit permission cannot overwrite the new fields');
-ob_start(); $plugin->render_page_meta_box((object) array('ID' => 20)); $admin = ob_get_clean();
-check(strpos($admin, '[tumtook_brand_showcase source=&quot;page&quot; page_id=&quot;20&quot; layout=&quot;cards&quot;]') !== false, 'The editor shows a copyable cards shortcode for its source page');
-check(substr_count($admin, '][brand_name]') === 6 && substr_count($admin, '][description]') === 6, 'The editor includes brand and description inputs for every slide');
+check($GLOBALS['meta'][20][$key] === $saved, 'Old form submissions leave saved slides intact');
 
-$GLOBALS['can_edit'] = true;
 $brand_key = Tumtook_Brand_Showcase_Plugin::BRAND_IMAGE_KEY;
 $_POST = array('tumtook_brand_image_nonce' => 'valid', 'tumtook_brand_image_id' => '200');
 $GLOBALS['brand_paths'][40] = '/brand/';
@@ -142,7 +129,7 @@ $GLOBALS['meta_boxes'] = array();
 do_action('add_meta_boxes', 'post', (object) array('ID' => 42));
 do_action('add_meta_boxes', 'page', (object) array('ID' => 40));
 do_action('add_meta_boxes', 'page', (object) array('ID' => 42));
-check($GLOBALS['meta_boxes'] === array('tumtook-brand-showcase-page', 'tumtook-brand-showcase-image'),
+check($GLOBALS['meta_boxes'] === array('tumtook-brand-showcase-image'),
 	'The WordPress editor hook registers the image picker only for a brand page');
 foreach (array(40, 41, 42) as $id) {
 	$plugin->save_page_meta($id);
