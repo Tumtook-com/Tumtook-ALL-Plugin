@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tumtook Video How To Slider
  * Description: Add page-level promo media fields and display a rounded promo slider with one video plus six image slides.
- * Version: 1.3.18
+ * Version: 1.3.19
  * Author: Tumtook
  * Text Domain: tumtook-video-rollup-slider
  */
@@ -16,10 +16,12 @@ final class Video_Howtoknow_Slider_Plugin
 	const META_KEY = '_tumtook_video_howtoknow_data';
 	const PRODUCT_PRICE_META_KEY = '_tumtook_recommended_price';
 	const PRODUCT_RECOMMENDED_META_KEY = '_tumtook_recommended_enabled';
-	const VERSION = '1.3.18';
+	const VERSION = '1.3.19';
 	const FONT_HANDLE = 'tumtook-kanit-font';
 
 	private $rendered_page_ids = array();
+	private $schema_page_ids = array();
+	private $legacy_image_descriptions = array();
 
 	public function __construct()
 	{
@@ -30,6 +32,16 @@ final class Video_Howtoknow_Slider_Plugin
 		add_shortcode('tumtook_video_how_to_slider', array($this, 'render_shortcode'));
 		add_shortcode('tumtook_video_how_to_youtube', array($this, 'render_youtube_shortcode'));
 		add_shortcode('tumtook_video_how_to_recommended_products', array($this, 'render_recommended_products_shortcode'));
+		add_filter('elementor/frontend/widget/should_render', array($this, 'should_render_legacy_highlights'), 10, 2);
+		add_filter('wpseo_frontend_presentation', array($this, 'filter_yoast_presentation'));
+		add_filter('rank_math/opengraph/facebook/image', array($this, 'filter_social_image'));
+		foreach (array('width', 'height', 'type') as $key) {
+			add_filter('rank_math/opengraph/facebook/og_image_' . $key, function ($value) use ($key) {
+				$image = $this->primary_image();
+				return $image ? (isset($image[$key]) ? $image[$key] : false) : $value;
+			});
+		}
+		add_action('wp_head', array($this, 'render_open_graph'), 99);
 	}
 
 	public function register_meta_boxes()
@@ -133,6 +145,7 @@ final class Video_Howtoknow_Slider_Plugin
 	{
 		return array(
 			'heading' => '',
+			'alt' => '',
 			'image_id' => 0,
 			'image_url' => '',
 		);
@@ -197,6 +210,7 @@ final class Video_Howtoknow_Slider_Plugin
 			$image = isset($data['images'][$index]) && is_array($data['images'][$index]) ? $data['images'][$index] : array();
 			$image = wp_parse_args($image, $this->get_default_image_item($index));
 			$image['heading'] = isset($image['heading']) ? sanitize_textarea_field($image['heading']) : '';
+			$image['alt'] = isset($image['alt']) && is_string($image['alt']) ? sanitize_text_field($image['alt']) : '';
 			$image['image_url'] = $this->normalize_media_url($image['image_id'], $image['image_url']);
 			$images[] = $image;
 		}
@@ -378,7 +392,7 @@ final class Video_Howtoknow_Slider_Plugin
 			);
 		}
 
-		foreach ($data['images'] as $image) {
+		foreach ($data['images'] as $index => $image) {
 			if (empty($image['image_url'])) {
 				continue;
 			}
@@ -387,10 +401,148 @@ final class Video_Howtoknow_Slider_Plugin
 				'type' => 'image',
 				'heading' => $image['heading'],
 				'image_url' => $image['image_url'],
+				'image_id' => absint($image['image_id']),
+				'alt' => $this->image_alt($image, $post_id, $index),
 			);
 		}
 
 		return $slides;
+	}
+
+	private function clean_image_text($value)
+	{
+		return is_string($value) ? trim((string) preg_replace('/\s+/u', ' ', wp_strip_all_tags($value))) : '';
+	}
+
+	private function legacy_gallery_images($html)
+	{
+		if (!is_string($html) || false === strpos($html, '-highlights-schema')) return array();
+		preg_match_all('~<script\b[^>]*\bid=(["\x27])[^"\x27]+-highlights-schema\1[^>]*>(.*?)</script>~is', $html, $matches, PREG_SET_ORDER);
+		$images = array();
+		foreach ($matches as $match) {
+			$schema = json_decode($match[2], true);
+			if (!is_array($schema) || !isset($schema['@type'], $schema['image']) || 'ImageGallery' !== $schema['@type'] || !is_array($schema['image'])) continue;
+			foreach ($schema['image'] as $image) {
+				if (!is_array($image) || empty($image['contentUrl']) || !is_string($image['contentUrl'])) continue;
+				$url = esc_url_raw($image['contentUrl']);
+				if ($url) $images[$url] = $this->clean_image_text(isset($image['name']) ? $image['name'] : '');
+			}
+		}
+		return $images;
+	}
+
+	private function legacy_descriptions_for_page($post_id)
+	{
+		if (isset($this->legacy_image_descriptions[$post_id])) return $this->legacy_image_descriptions[$post_id];
+		$elements = get_post_meta($post_id, '_elementor_data', true);
+		if (is_string($elements)) $elements = json_decode($elements, true);
+		$descriptions = array();
+		$walk = function ($nodes, $depth = 0) use (&$walk, &$descriptions) {
+			if (!is_array($nodes) || $depth > 30) return;
+			foreach ($nodes as $node) {
+				if (!is_array($node)) continue;
+				if (isset($node['widgetType'], $node['settings']['html']) && 'html' === $node['widgetType']) {
+					$descriptions += $this->legacy_gallery_images($node['settings']['html']);
+				}
+				if (isset($node['elements'])) $walk($node['elements'], $depth + 1);
+			}
+		};
+		$walk($elements);
+		$this->legacy_image_descriptions[$post_id] = $descriptions;
+		return $descriptions;
+	}
+
+	private function image_alt($image, $post_id, $index)
+	{
+		$alt = $this->clean_image_text(isset($image['alt']) ? $image['alt'] : '');
+		if ('' === $alt && !empty($image['image_id'])) $alt = $this->clean_image_text(get_post_meta($image['image_id'], '_wp_attachment_image_alt', true));
+		if ('' === $alt) {
+			$legacy = $this->legacy_descriptions_for_page($post_id);
+			$alt = isset($legacy[$image['image_url']]) ? $legacy[$image['image_url']] : '';
+		}
+		if ('' === $alt) $alt = $this->clean_image_text($image['heading']);
+		if ('' === $alt) $alt = $this->clean_image_text(get_the_title($post_id)) . ' — ภาพที่ ' . ($index + 1);
+		return $alt;
+	}
+
+	public function should_render_legacy_highlights($should_render, $widget)
+	{
+		if (!$should_render || !is_singular('page') || !is_object($widget) || !method_exists($widget, 'get_name') || !method_exists($widget, 'get_settings') || 'html' !== $widget->get_name()) return $should_render;
+		$html = $widget->get_settings('html');
+		$legacy = $this->legacy_gallery_images($html);
+		if (empty($legacy)) return $should_render;
+		$urls = array();
+		foreach ($this->get_slides_for_page(get_queried_object_id()) as $slide) {
+			if ('image' === $slide['type']) $urls[$slide['image_url']] = true;
+		}
+		// Retire only the identified legacy SEO widget for this exact carousel, not arbitrary content.
+		return count($urls) > 0 && count($urls) === count($legacy) && !array_diff_key($urls, $legacy) ? false : $should_render;
+	}
+
+	private function render_gallery_schema($post_id, $slides)
+	{
+		if (isset($this->schema_page_ids[$post_id])) return '';
+		$images = array();
+		foreach ($slides as $slide) {
+			if ('image' !== $slide['type'] || isset($images[$slide['image_url']])) continue;
+			$images[$slide['image_url']] = array('@type' => 'ImageObject', 'contentUrl' => $slide['image_url'], 'url' => $slide['image_url'], 'name' => $slide['alt']);
+		}
+		if (!$images) return '';
+		$this->schema_page_ids[$post_id] = true;
+		$schema = array(
+			'@context' => 'https://schema.org', '@type' => 'ImageGallery',
+			'@id' => get_permalink($post_id) . '#video-rollup-gallery',
+			'url' => get_permalink($post_id), 'name' => $this->clean_image_text(get_the_title($post_id)),
+			'image' => array_values($images), 'primaryImageOfPage' => reset($images),
+		);
+		return '<script type="application/ld+json" class="video-rollup-gallery-schema">' . wp_json_encode($schema, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . '</script>';
+	}
+
+	private function primary_image()
+	{
+		if (is_admin() || !is_singular('page')) return array();
+		$post_id = get_queried_object_id();
+		if (!$post_id || post_password_required($post_id)) return array();
+		foreach ($this->get_slides_for_page($post_id) as $slide) {
+			if ('image' !== $slide['type']) continue;
+			$image = array('url' => $slide['image_url'], 'alt' => $slide['alt']);
+			if (!empty($slide['image_id']) && wp_get_attachment_url($slide['image_id']) === $slide['image_url']) {
+				$metadata = wp_get_attachment_metadata($slide['image_id']);
+				if (!empty($metadata['width'])) $image['width'] = absint($metadata['width']);
+				if (!empty($metadata['height'])) $image['height'] = absint($metadata['height']);
+				$type = get_post_mime_type($slide['image_id']);
+				if ($type) $image['type'] = $type;
+			}
+			return $image;
+		}
+		return array();
+	}
+
+	public function filter_yoast_presentation($presentation)
+	{
+		if (isset($presentation->model->object_id) && (int) $presentation->model->object_id !== (int) get_queried_object_id()) return $presentation;
+		$image = $this->primary_image();
+		if ($image && is_object($presentation)) $presentation->open_graph_images = array($image);
+		return $presentation;
+	}
+
+	public function filter_social_image($url)
+	{
+		$image = $this->primary_image();
+		return $image ? $image['url'] : $url;
+	}
+
+	public function render_open_graph()
+	{
+		// Let the SEO plugin print its own tag through the filters above, without duplicate tags.
+		if (defined('WPSEO_VERSION') || defined('RANK_MATH_VERSION')) return;
+		$image = $this->primary_image();
+		if (!$image || !apply_filters('tumtook_video_slider_output_open_graph', true)) return;
+		echo '<meta property="og:image" content="' . esc_url($image['url']) . '">' . "\n";
+		echo '<meta property="og:image:alt" content="' . esc_attr($image['alt']) . '">' . "\n";
+		foreach (array('width', 'height', 'type') as $key) {
+			if (isset($image[$key])) echo '<meta property="og:image:' . $key . '" content="' . esc_attr($image[$key]) . '">' . "\n";
+		}
 	}
 
 	private function render_media_picker_field($args)
@@ -662,6 +814,9 @@ final class Video_Howtoknow_Slider_Plugin
 								<textarea name="tumtook_video_howtoknow_data[images][<?php echo esc_attr($index); ?>][heading]"
 									rows="2"
 									placeholder="<?php esc_attr_e('ข้อความที่จะโชว์บนรูปภาพนี้', 'tumtook-video-rollup-slider'); ?>"><?php echo esc_textarea($image['heading']); ?></textarea>
+								<label><?php esc_html_e('Alt text ของรูปภาพ', 'tumtook-video-rollup-slider'); ?></label>
+								<input type="text" name="tumtook_video_howtoknow_data[images][<?php echo esc_attr($index); ?>][alt]" value="<?php echo esc_attr($image['alt']); ?>" />
+								<p class="description"><?php esc_html_e('อธิบายสิ่งที่เห็นในรูป ถ้าเว้นว่างจะใช้ Alt จากคลังสื่อหรือข้อความเดิมให้อัตโนมัติ', 'tumtook-video-rollup-slider'); ?></p>
 							</div>
 
 							<?php
@@ -755,6 +910,7 @@ final class Video_Howtoknow_Slider_Plugin
 
 			$sanitized['images'][] = array(
 				'heading' => sanitize_textarea_field(isset($image['heading']) ? $image['heading'] : ''),
+				'alt' => sanitize_text_field(isset($image['alt']) && is_string($image['alt']) ? $image['alt'] : ''),
 				'image_id' => absint(isset($image['image_id']) ? $image['image_id'] : 0),
 				'image_url' => esc_url_raw(isset($image['image_url']) ? $image['image_url'] : ''),
 			);
@@ -872,7 +1028,7 @@ final class Video_Howtoknow_Slider_Plugin
 								</div>
 							<?php else: ?>
 								<img class="video-rollup-video-card__video video-rollup-video-card__image"
-									src="<?php echo esc_url($slide['image_url']); ?>" alt="" loading="lazy" decoding="async" />
+									src="<?php echo esc_url($slide['image_url']); ?>" alt="<?php echo esc_attr(isset($slide['alt']) ? $slide['alt'] : ''); ?>" loading="lazy" decoding="async" />
 							<div class="video-rollup-video-card__overlay"></div>
 							<?php if ('' !== $heading): ?>
 								<div class="video-rollup-video-card__heading"><?php echo nl2br(esc_html($heading)); ?></div>
@@ -1032,7 +1188,7 @@ final class Video_Howtoknow_Slider_Plugin
 			return '';
 		}
 
-		return $this->build_slider_markup($slides, $atts);
+		return $this->build_slider_markup($slides, $atts) . $this->render_gallery_schema($page_id, $slides);
 	}
 
 	public function render_youtube_shortcode($atts)
