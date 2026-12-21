@@ -1061,7 +1061,9 @@ section:has(.video-rollup-slider),
   }
 
   .video-rollup-slider__viewport {
+    padding-left: max(24px, var(--video-rollup-first-card-inset));
     padding-right: 24px;
+    scroll-padding-left: max(24px, var(--video-rollup-first-card-inset));
     scroll-padding-right: 24px;
   }
 
