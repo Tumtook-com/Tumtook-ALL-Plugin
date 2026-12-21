@@ -1062,9 +1062,9 @@ section:has(.video-rollup-slider),
 
   .video-rollup-slider__viewport {
     padding-left: 15px;
-    padding-right: 24px;
+    padding-right: 15px;
     scroll-padding-left: 15px;
-    scroll-padding-right: 24px;
+    scroll-padding-right: 15px;
   }
 
   .video-rollup-video-card__heading {
