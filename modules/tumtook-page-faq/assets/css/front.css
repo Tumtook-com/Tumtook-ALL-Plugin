@@ -270,15 +270,26 @@
 }
 
 @media (max-width: 1024px) {
+  .ttfaq-section {
+    margin: 0;
+    padding: 34px 15px;
+  }
+
   .ttfaq-shell {
     width: 100%;
+  }
+
+  /* The section supplies the shared horizontal inset; do not add it twice. */
+  .ttfaq-support {
+    max-width: none;
+    margin: 0;
+    padding: 45px 0 0;
   }
 }
 
 @media (max-width: 767px) {
   .ttfaq-section {
-    margin: 28px 0 0;
-    padding: 0 14px;
+    padding: 28px 15px 0;
   }
 
   .ttfaq-list {
@@ -303,7 +314,7 @@
   .ttfaq-support {
     grid-template-columns: 1fr;
     gap: 12px;
-    margin-top: 24px;
+    padding-top: 24px;
     border-radius: 18px;
   }
 
