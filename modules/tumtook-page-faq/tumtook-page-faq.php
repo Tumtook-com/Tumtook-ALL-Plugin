@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tumtook Page FAQ
  * Description: Adds a page-based FAQ section with accordion answers.
- * Version: 1.0.5
+ * Version: 1.0.6
  * Author: Tumtook
  * Text Domain: tumtook-page-faq
  */
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 
 final class Tumtook_Page_FAQ
 {
-	const VERSION = '1.0.5';
+	const VERSION = '1.0.6';
 	const META_KEY = '_tt_page_faq';
 	const SHORTCODE = 'tumtook_faq';
 	const FONT_HANDLE = 'tumtook-kanit-font';
