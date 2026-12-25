@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tumtook Gallery
  * Description: Pinterest-style gallery with original image proportions and progressive reveal on every page.
- * Version: 1.1.4
+ * Version: 1.1.5
  * Author: Tumtook
  * Text Domain: tumtook-gallery
  */
@@ -16,7 +16,7 @@ final class Tumtook_Gallery_Plugin
 	const OPTION_KEY = 'tumtook_gallery_settings';
 	const SHORTCODE = 'tumtook_gallery';
 	const META_KEY = '_tumtook_gallery_settings';
-	const VERSION = '1.1.4';
+	const VERSION = '1.1.5';
 	const DEFAULT_LIMIT = 50;
 	const FONT_HANDLE = 'tumtook-kanit-font';
 
@@ -211,7 +211,7 @@ final class Tumtook_Gallery_Plugin
 
 		$descriptions = array(
 			'api_url' => __('ใส่ URL API แบบเต็ม เช่น https://line.tumtook.com/api/config/galleries?activeOnly=true&x-api-key=YOUR_API_KEY', 'tumtook-gallery'),
-			'match_code' => __('ใส่ Item Code ได้สูงสุด 3 โค้ด โดยคั่นด้วย comma, space หรือขึ้นบรรทัดใหม่: 1 โค้ดแสดง 50 รูป, 2 โค้ดแสดง 25/25 รูป, 3 โค้ดแสดง 25/15/10 รูป', 'tumtook-gallery'),
+			'match_code' => __('ใส่ Item Code ได้สูงสุด 5 โค้ด โดยคั่นด้วย comma, space หรือขึ้นบรรทัดใหม่: 1 โค้ดแสดง 50 รูป, 2 โค้ดแสดง 25/25 รูป, 3 โค้ดแสดง 25/15/10 รูป, 4 โค้ดแสดง 15/15/10/10 รูป, 5 โค้ดแสดง 10/10/10/10/10 รูป', 'tumtook-gallery'),
 			'cache_minutes' => __('กำหนดเวลาจำข้อมูลจาก API ไว้ในแคช หน่วยเป็นนาที แนะนำ 30 นาทีเพื่อให้หน้าเว็บโหลดเร็วขึ้น', 'tumtook-gallery'),
 			'items_path' => __('ตำแหน่งรายการรูปใน JSON เช่น items หรือ data.items', 'tumtook-gallery'),
 			'image_key' => __('ตำแหน่ง URL รูปภาพในแต่ละ item เช่น images.fileUrl รองรับข้อมูลแบบ nested array', 'tumtook-gallery'),
@@ -748,7 +748,7 @@ final class Tumtook_Gallery_Plugin
 			$codes[] = $code;
 			$seen[$normalized] = true;
 
-			if (count($codes) >= 3) {
+			if (count($codes) >= 5) {
 				break;
 			}
 		}
@@ -758,15 +758,19 @@ final class Tumtook_Gallery_Plugin
 
 	private function get_match_code_allocations($code_count, $limit)
 	{
-		$code_count = max(1, min(3, absint($code_count)));
+		$code_count = max(1, min(5, absint($code_count)));
 		$limit = $this->normalize_gallery_limit($limit);
 
 		if (1 === $code_count) {
 			$allocations = array(self::DEFAULT_LIMIT);
 		} elseif (2 === $code_count) {
 			$allocations = array(25, 25);
-		} else {
+		} elseif (3 === $code_count) {
 			$allocations = array(25, 15, 10);
+		} elseif (4 === $code_count) {
+			$allocations = array(15, 15, 10, 10);
+		} else {
+			$allocations = array(10, 10, 10, 10, 10);
 		}
 
 		$total = 0;

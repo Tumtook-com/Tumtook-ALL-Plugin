@@ -119,7 +119,7 @@ $GLOBALS['password_required'] = false;
 $invalid = $plugin->rest_get_items(request(array('endpoint' => 'https://unconfigured.test/')));
 check(is_wp_error($invalid) && $GLOBALS['requests'] === 0, 'Unsigned endpoint cannot make an outbound request');
 $GLOBALS['api_data'] = array('items' => array());
-foreach (array('A', 'B', 'C') as $code) {
+foreach (array('A', 'B', 'C', 'D', 'E') as $code) {
 	$images = array();
 	for ($i = 0; $i < 60; $i++) {
 		$images[] = array('fileUrl' => 'https://example.test/' . $code . '-' . $i . '.jpg', 'altText' => $code . $i, 'width' => 300, 'height' => 200 + $i);
@@ -148,6 +148,23 @@ for ($page = 1; $page <= 3; $page++) {
 	$larger_batches = array_merge($larger_batches, $result['items']);
 }
 check(array_column($larger_batches, 'key') === array_column($all, 'key'), '24-image batches preserve pagination order and every image');
+
+foreach (array('A,B,C,D' => array(15, 15, 10, 10), 'A B C D E A F' => array(10, 10, 10, 10, 10)) as $codes => $quotas) {
+	$GLOBALS['cache'] = array();
+	$GLOBALS['meta'][42]['_tumtook_gallery_settings']['match_code'] = $codes;
+	$before_requests = $GLOBALS['requests'];
+	$combined = array();
+	for ($page = 1; $page <= 3; $page++) {
+		$result = $plugin->rest_get_items(request(array('page' => $page, 'per_page' => 24)));
+		check(!is_wp_error($result), count($quotas) . '-code API page ' . $page . ' succeeds');
+		$combined = array_merge($combined, $result['items']);
+	}
+	$expected = array();
+	foreach ($quotas as $index => $quota) $expected['filter-' . ($index + 1)] = $quota;
+	check(array_count_values(array_column($combined, 'group')) == $expected, count($quotas) . ' codes use the expected quotas');
+	check(count($combined) === 50 && count(array_unique(array_column($combined, 'key'))) === 50 && !$result['has_more'], count($quotas) . ' codes return exactly 50 unique images');
+	check($GLOBALS['requests'] === $before_requests + 1, count($quotas) . ' codes share one cached API request');
+}
 
 // The same photo can recur across Item Codes, signed URLs and generated thumbnails.
 $GLOBALS['cache'] = array();
